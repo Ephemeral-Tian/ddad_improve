@@ -75,6 +75,7 @@ def domain_adaptation(unet, config, fine_tune):
         optimizer = torch.optim.AdamW(feature_extractor.parameters(),lr= 1e-4)
         torch.save(frozen_feature_extractor.state_dict(), os.path.join(os.path.join(os.getcwd(), config.model.checkpoint_dir), config.data.category,f'feat0'))
         reconstruction = Reconstruction(unet, config)
+        best_loss = float('inf')
         for epoch in range(config.model.DA_epochs):
             for step, batch in enumerate(trainloader):
                 half_batch_size = batch[0].shape[0]//2
@@ -99,8 +100,17 @@ def domain_adaptation(unet, config, fine_tune):
                 optimizer.step()
 
             print(f"Epoch {epoch+1} | Loss: {loss.item()}")
-            # if (epoch+1) % 5 == 0:
-            torch.save(feature_extractor.state_dict(), os.path.join(os.path.join(os.getcwd(), config.model.checkpoint_dir), config.data.category,f'feat{epoch+1}'))
+            if loss.item() < best_loss:
+                best_loss = loss.item()
+                torch.save(
+                    feature_extractor.state_dict(),
+                    os.path.join(
+                        os.path.join(os.getcwd(), config.model.checkpoint_dir),
+                        config.data.category,
+                        'best_feat'
+                    )
+                )
+                print(f"Save best feature extractor at epoch {epoch+1} with loss {best_loss:.6f}")
     else:
         checkpoint = torch.load(os.path.join(os.path.join(os.getcwd(), config.model.checkpoint_dir), config.data.category,f'feat{config.model.DA_chp}'))#{config.model.DA_chp}            
         feature_extractor.load_state_dict(checkpoint)  

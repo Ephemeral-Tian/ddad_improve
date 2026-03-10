@@ -4,9 +4,9 @@ data :
   category: weld  #['carpet', 'bottle', 'hazelnut', 'leather', 'cable', 'capsule', 'grid', 'pill', 'transistor', 'metal_nut', 'screw','toothbrush', 'zipper', 'tile', 'wood']    
                    # ['candle', 'capsules', 'cashew', 'chewinggum', 'fryum', 'macaroni1', 'macaroni2', 'pcb1', 'pcb2' ,'pcb3', 'pcb4', 'pipe_fryum']
   image_size: 128
-  batch_size: 16 # 32 for DDAD and 16 for DDADS
-  DA_batch_size: 8 #16 for MVTec and [macaroni2, pcb1] in VisA, and 32 for other categories in VisA
-  test_batch_size: 8 #16 for MVTec, 32 for VisA
+  batch_size: 32 # 32 for DDAD and 16 for DDADS
+  DA_batch_size: 16 #16 for MVTec and [macaroni2, pcb1] in VisA, and 32 for other categories in VisA
+  test_batch_size: 16 #16 for MVTec, 32 for VisA
   mask : True 
   input_channel : 3
 
@@ -19,11 +19,11 @@ model:
   exp_name: default
   feature_extractor: wide_resnet50_2 #wide_resnet101_2  # wide_resnet50_2 #resnet50
   learning_rate: 3e-4 
-  weight_decay: 0.05
-  epochs: 3000
+  weight_decay: 0.02
+  epochs: 1000
   load_chp : best_model # From this epoch checkpoint will be loaded. Every 250 epochs a checkpoint is saved. Try to load 750 or 1000 epochs for Visa and 1000-1500-2000 for MVTec.
-  DA_epochs: 20 # Number of epochs for Domain adaptation.
-  DA_chp: 18
+  DA_epochs: 100 # Number of epochs for Domain adaptation.
+  DA_chp: best_feat
   v : 1 #7 # 1 for MVTec and cashew in VisA, and 7 for VisA (1.5 for cashew). Control parameter for pixel-wise and feature-wise comparison. v * D_p + D_f
   w : 2 # Conditionig parameter. The higher the value, the more the model is conditioned on the target image. "Fine tuninig this parameter results in better performance".
   w_DA : 3 #3 # Conditionig parameter for domain adaptation. The higher the value, the more the model is conditioned on the target image.
