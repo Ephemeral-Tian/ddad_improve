@@ -55,6 +55,15 @@ class Metric:
         optimal_threshold = thresholds[optimal_threshold_index]
         self.threshold = optimal_threshold
         return optimal_threshold
+
+    def normal_quantile_threshold(self, normal_predictions, quantile=0.995):
+        if normal_predictions is None or len(normal_predictions) == 0:
+            raise ValueError("normal_predictions is empty; cannot compute normal_quantile threshold")
+        q = float(quantile)
+        q = min(max(q, 0.0), 1.0)
+        threshold = float(np.quantile(np.array(normal_predictions, dtype=np.float64), q))
+        self.threshold = threshold
+        return threshold
     
 
     def pixel_pro(self):

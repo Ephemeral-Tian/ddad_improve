@@ -25,15 +25,15 @@ model:
   DA_epochs: 100 # Number of epochs for Domain adaptation.
   DA_chp: best_feat
   v : 1 #7 # 1 for MVTec and cashew in VisA, and 7 for VisA (1.5 for cashew). Control parameter for pixel-wise and feature-wise comparison. v * D_p + D_f
-  w : 2 # Conditionig parameter. The higher the value, the more the model is conditioned on the target image. "Fine tuninig this parameter results in better performance".
+  w : 5 # Conditionig parameter. The higher the value, the more the model is conditioned on the target image. "Fine tuninig this parameter results in better performance".
   w_DA : 3 #3 # Conditionig parameter for domain adaptation. The higher the value, the more the model is conditioned on the target image.
   DLlambda : 0.1 # 0.1 for MVTec and 0.01 for VisA
   trajectory_steps: 1000
-  test_trajectoy_steps: 250   # Starting point for denoining trajectory.
+  test_trajectoy_steps: 100   # Starting point for denoining trajectory.
   test_trajectoy_steps_DA: 250  # Starting point for denoining trajectory for domain adaptation.
-  skip : 25   # Number of steps to skip for denoising trajectory.
+  skip : 10   # Number of steps to skip for denoising trajectory.
   skip_DA : 25
-  eta : 1 # Stochasticity parameter for denoising process.
+  eta : 0 # Stochasticity parameter for denoising process.
   beta_start : 0.0001
   beta_end : 0.02 
   device: 'cuda' #<"cpu", "gpu", "tpu", "ipu">
@@ -41,6 +41,14 @@ model:
   num_workers : 0
   seed : 42
 
+  adaptive_step:
+    enabled: True                    # 是否启用自适应步数调度
+    steps: [100, 300]                 # 不同档位的加噪步数 (2档用软融合最佳)
+    low_similarity_high_step: True    # True: 空间一致性低的区域 → 分配更多去噪步数
+    layer_weights: [0.3, 0.4, 0.3]   # layer1/layer2/layer3 融合权重
+    neighbor_scales: [1, 2]           # 多尺度邻域距离 (像素)
+    smooth_kernel: 3                  # 各向异性分数平滑核大小
+    soft_fusion: True                 # True=连续软融合 False=硬mask拼接
 
 
 metrics:
@@ -48,3 +56,10 @@ metrics:
   pro: True
   misclassifications: False
   visualisation: True
+  threshold:
+    mode: normal_quantile        # youden | normal_quantile
+    normal_quantile: 0.995       # 仅在 normal_quantile 模式生效
+    normal_source: train_good    # train_good | test_good
+    val_split: 0.2               # 从训练集留出多少比例做阈值标定 (这部分未UNet训练过)
+    threshold_multiplier: 1.0    # 阈值倍率微调 (如 1.5 表示放宽 50%)
+    fallback_to_youden: True     # 正常样本为空时是否回退到 youden

@@ -112,6 +112,6 @@ def domain_adaptation(unet, config, fine_tune):
                 )
                 print(f"Save best feature extractor at epoch {epoch+1} with loss {best_loss:.6f}")
     else:
-        checkpoint = torch.load(os.path.join(os.path.join(os.getcwd(), config.model.checkpoint_dir), config.data.category,f'feat{config.model.DA_chp}'))#{config.model.DA_chp}            
+        checkpoint = torch.load(os.path.join(os.path.join(os.getcwd(), config.model.checkpoint_dir), config.data.category,f'{config.model.DA_chp}'))#{config.model.DA_chp}            
         feature_extractor.load_state_dict(checkpoint)  
     return feature_extractor
