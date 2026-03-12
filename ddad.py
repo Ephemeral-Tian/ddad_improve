@@ -33,7 +33,14 @@ class DDAD:
                         ])
 
     def __call__(self) -> Any:
-        feature_extractor = domain_adaptation(self.unet, self.config, fine_tune=False)
+        da_result = domain_adaptation(self.unet, self.config, fine_tune=False)
+        # domain_adaptation returns (FE, attn_head) when spatial_attention is enabled
+        if isinstance(da_result, tuple):
+            feature_extractor, attn_head = da_result
+            attn_head.eval()
+        else:
+            feature_extractor = da_result
+            attn_head = None
         feature_extractor.eval()
         
         labels_list = []
@@ -51,7 +58,7 @@ class DDAD:
             for input, gt, labels in self.testloader:
                 input = input.to(self.config.model.device)
                 x0 = self.reconstruction(input, input, self.config.model.w)[-1]
-                anomaly_map = heat_map(x0, input, feature_extractor, self.config)
+                anomaly_map = heat_map(x0, input, feature_extractor, self.config, attn_head=attn_head)
 
                 anomaly_map_vis = anomaly_map
                 gt_vis = gt

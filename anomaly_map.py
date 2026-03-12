@@ -9,7 +9,7 @@ from feature_extractor import *
 import numpy as np
 
 
-def heat_map(output, target, FE, config):
+def heat_map(output, target, FE, config, attn_head=None):
     '''
     Compute the anomaly map
     :param output: the output of the reconstruction
@@ -18,6 +18,7 @@ def heat_map(output, target, FE, config):
     :param sigma: the sigma of the gaussian kernel
     :param i_d: the pixel distance
     :param f_d: the feature distance
+    :param attn_head: optional SpatialAttentionHead for anomaly weighting
     '''
     sigma = 4
     kernel_size = 2 * int(4 * sigma + 0.5) +1
@@ -27,10 +28,20 @@ def heat_map(output, target, FE, config):
     target = target.to(config.model.device)
 
     i_d = pixel_distance(output, target)
-    f_d = feature_distance((output),  (target), FE, config)
+    f_d, feat_diffs = feature_distance((output),  (target), FE, config, return_diffs=True)
     f_d = torch.Tensor(f_d).to(config.model.device)
 
     anomaly_map += f_d + config.model.v * (torch.max(f_d)/ torch.max(i_d)) * i_d  
+
+    # Apply spatial attention weighting if available
+    if attn_head is not None:
+        attn_map = attn_head(feat_diffs)  # (B, 1, H, W) in [0, 1]
+        sa_cfg = config.model.get("spatial_attention", {})
+        attn_weight = sa_cfg.get("inference_weight", 1.0)
+        # Weighted combination: base + attn_weight * attention-amplified base
+        # This amplifies anomaly scores where attention is high
+        anomaly_map = anomaly_map * (1.0 + attn_weight * attn_map)
+
     anomaly_map = gaussian_blur2d(
         anomaly_map , kernel_size=(kernel_size,kernel_size), sigma=(sigma,sigma)
         )
@@ -49,7 +60,7 @@ def pixel_distance(output, target):
 
 
 
-def feature_distance(output, target, FE, config):
+def feature_distance(output, target, FE, config, return_diffs=False):
     '''
     Feature distance between output and target
     '''
@@ -64,13 +75,19 @@ def feature_distance(output, target, FE, config):
     output_features = FE(output)
     out_size = config.data.image_size
     anomaly_map = torch.zeros([inputs_features[0].shape[0] ,1 ,out_size, out_size]).to(config.model.device)
+
+    feat_diffs = []
     for i in range(len(inputs_features)):
+        feat_diffs.append(torch.abs(inputs_features[i] - output_features[i]))
         if i == 0:
             continue
         a_map = 1 - F.cosine_similarity(patchify(inputs_features[i]), patchify(output_features[i]))
         a_map = torch.unsqueeze(a_map, dim=1)
         a_map = F.interpolate(a_map, size=out_size, mode='bilinear', align_corners=True)
         anomaly_map += a_map
+
+    if return_diffs:
+        return anomaly_map, feat_diffs
     return anomaly_map 
 
 

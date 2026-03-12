@@ -64,8 +64,8 @@ def parse_args():
                                 # default=True,
                                 help='Train the diffusion model')
     cmdline_parser.add_argument('--detection', 
-                                # default= False,
-                                default=True,
+                                default= False,
+                                # default=True,
                                 help='Detection anomalies')
     cmdline_parser.add_argument('--domain_adaptation',
                                 default=False,
