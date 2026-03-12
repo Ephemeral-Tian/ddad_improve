@@ -20,7 +20,7 @@ class Reconstruction:
 
     
     
-    def __call__(self, x, y0, w) -> Any:
+    def __call__(self, x, y0, w, start_step=None, skip=None, with_grad=False, return_all=True) -> Any:
         def _compute_alpha(t):
             betas = np.linspace(self.config.model.beta_start, self.config.model.beta_end, self.config.model.trajectory_steps, dtype=np.float64)
             betas = torch.tensor(betas).type(torch.float).to(self.config.model.device)
@@ -28,14 +28,19 @@ class Reconstruction:
             beta = beta.to(self.config.model.device)
             a = (1 - beta).cumprod(dim=0).index_select(0, t + 1).view(-1, 1, 1, 1)
             return a
-        
-        test_trajectoy_steps = torch.Tensor([self.config.model.test_trajectoy_steps]).type(torch.int64).to(self.config.model.device).long()
+
+        if start_step is None:
+            start_step = self.config.model.test_trajectoy_steps
+        if skip is None:
+            skip = self.config.model.skip
+
+        test_trajectoy_steps = torch.Tensor([start_step]).type(torch.int64).to(self.config.model.device).long()
         at = _compute_alpha(test_trajectoy_steps)
         xt = at.sqrt() * x + (1- at).sqrt() * torch.randn_like(x).to(self.config.model.device)
-        seq = range(0 , self.config.model.test_trajectoy_steps, self.config.model.skip)
+        seq = range(0 , start_step, skip)
 
 
-        with torch.no_grad():
+        with torch.set_grad_enabled(with_grad):
             n = x.size(0)
             seq_next = [-1] + list(seq[:-1])
             xs = [xt]
@@ -56,7 +61,11 @@ class Reconstruction:
                 c2 = ((1 - at_next) - c1 ** 2).sqrt()
                 xt_next = at_next.sqrt() * x0_t + c1 * torch.randn_like(x) + c2 * et_hat
                 xs.append(xt_next)
-        return xs
+
+        if return_all:
+            return xs
+        else:
+            return xs[-1]
 
          
 
