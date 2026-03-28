@@ -50,12 +50,30 @@ model:
     focal_gamma: 2.0                 # Focal BCE的gamma参数
     inference_weight: 1.0            # 推理时注意力加权强度
 
-  # --- 合成异常生成参数 (配合空间注意力使用) ---
+  # --- 去噪步数注意力 (自适应区域去噪强度) ---
+  denoise_attention:
+    enabled: True                    # 是否启用去噪步数注意力
+    mid_channels: 64                 # 注意力头内部通道数
+    scout_steps: 100                 # Stage1 侦察重建步数 (低步数, 快速)
+    deep_steps: 350                  # Stage2 深度重建步数 (高步数, 强去噪)
+    scout_skip: 10                   # 侦察重建跳步
+    deep_skip: 10                    # 深度重建跳步
+    smooth_sigma: 4.0                # 得分图高斯平滑sigma (软融合)
+    local_pool_k: 7                  # 局部对比度池化核大小
+    loss_weight: 1.0                 # DSA loss权重 (相对于DA loss)
+    focal_gamma: 2.0                 # Focal BCE的gamma参数
+
+  # --- 合成异常生成参数 (配合空间注意力/去噪注意力使用) ---
   synthetic_anomaly:
     transparency_min: 0.15           # 纹理融合透明度下限 (越小=越明显)
     transparency_max: 0.8            # 纹理融合透明度上限 (越大=越隐蔽)
     to_grey: True                    # DTD纹理转灰度 (X射线域必需)
     anomaly_ratio: 0.5               # 每张图注入异常的概率
+
+  # --- DA后验证测试 ---
+  da_validation:
+    enabled: True                    # DA训练后是否自动运行一轮验证
+    num_samples: 8                   # 可视化样本数
 
 
 metrics:

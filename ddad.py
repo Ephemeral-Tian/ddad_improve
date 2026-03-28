@@ -1,6 +1,7 @@
 from asyncio import constants
 from typing import Any
 import torch
+import torch.nn.functional as F
 from unet import *
 from dataset import *
 from visualize import *
@@ -8,7 +9,53 @@ from anomaly_map import *
 from metrics import *
 from feature_extractor import *
 from reconstruction import *
+from denoise_attention import DenoiseStepAttention
 os.environ['CUDA_VISIBLE_DEVICES'] = "0,1,2"
+
+
+def _extract_features(images, FE, device):
+    """Extract multi-layer features from images in [-1,1]."""
+    transform = transforms.Compose([
+        transforms.Lambda(lambda t: (t + 1) / 2),
+        transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
+    ])
+    return FE(transform(images.to(device)))
+
+
+def _adaptive_reconstruct(x, reconstruction, feature_extractor, dsa_head,
+                          config, w):
+    """Two-stage adaptive denoising reconstruction.
+
+    Stage 1 (Scout): Low-step reconstruction to get a rough estimate.
+    Stage 2 (Deep):  High-step reconstruction for strong denoising.
+    Fusion:  x0 = (1 - score) * x0_scout + score * x0_deep
+             where score = DenoiseStepAttention output in [0,1].
+    """
+    dsa_cfg = config.model.get("denoise_attention", {})
+    scout_steps = dsa_cfg.get("scout_steps", 100)
+    deep_steps = dsa_cfg.get("deep_steps", 500)
+    scout_skip = dsa_cfg.get("scout_skip", 10)
+    deep_skip = dsa_cfg.get("deep_skip", 10)
+
+    # Stage 1: Scout reconstruction
+    x0_scout = reconstruction(x, x, w, start_step=scout_steps, skip=scout_skip)[-1]
+
+    # Get features for original and scout reconstruction
+    with torch.no_grad():
+        feat_orig = _extract_features(x, feature_extractor, config.model.device)
+        feat_scout = _extract_features(x0_scout, feature_extractor, config.model.device)
+
+    # Predict per-region denoising intensity score
+    score_map = dsa_head(feat_orig, feat_scout)  # (B, 1, H, W) in [0, 1]
+
+    # Stage 2: Deep reconstruction
+    x0_deep = reconstruction(x, x, w, start_step=deep_steps, skip=deep_skip)[-1]
+
+    # Soft fusion: high score → use deep (heavy denoising), low score → use scout
+    x0 = (1 - score_map) * x0_scout + score_map * x0_deep
+
+    return x0, score_map, x0_scout, x0_deep
+
 
 class DDAD:
     def __init__(self, unet, config) -> None:
@@ -34,14 +81,20 @@ class DDAD:
 
     def __call__(self) -> Any:
         da_result = domain_adaptation(self.unet, self.config, fine_tune=False)
-        # domain_adaptation returns (FE, attn_head) when spatial_attention is enabled
+        # domain_adaptation returns (FE, attn_head|None, dsa_head|None) or FE
+        feature_extractor, attn_head, dsa_head = None, None, None
         if isinstance(da_result, tuple):
-            feature_extractor, attn_head = da_result
-            attn_head.eval()
+            feature_extractor, attn_head, dsa_head = da_result
         else:
             feature_extractor = da_result
-            attn_head = None
         feature_extractor.eval()
+        if attn_head is not None:
+            attn_head.eval()
+        if dsa_head is not None:
+            dsa_head.eval()
+
+        dsa_enabled = (dsa_head is not None and
+                       self.config.model.get("denoise_attention", {}).get("enabled", False))
         
         labels_list = []
         predictions= []
@@ -57,7 +110,15 @@ class DDAD:
         with torch.no_grad():
             for input, gt, labels in self.testloader:
                 input = input.to(self.config.model.device)
-                x0 = self.reconstruction(input, input, self.config.model.w)[-1]
+
+                # ----- Reconstruction (adaptive or fixed) -----
+                if dsa_enabled:
+                    x0, score_map, _, _ = _adaptive_reconstruct(
+                        input, self.reconstruction, feature_extractor,
+                        dsa_head, self.config, self.config.model.w)
+                else:
+                    x0 = self.reconstruction(input, input, self.config.model.w)[-1]
+
                 anomaly_map = heat_map(x0, input, feature_extractor, self.config, attn_head=attn_head)
 
                 anomaly_map_vis = anomaly_map
